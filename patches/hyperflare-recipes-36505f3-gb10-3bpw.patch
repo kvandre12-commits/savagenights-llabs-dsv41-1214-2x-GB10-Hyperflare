@@ -1,0 +1,311 @@
+diff --git a/hyperflare_recipes/components/paged_schedule.py b/hyperflare_recipes/components/paged_schedule.py
+index 741aa58..b2ac837 100644
+--- a/hyperflare_recipes/components/paged_schedule.py
++++ b/hyperflare_recipes/components/paged_schedule.py
+@@ -97,7 +97,8 @@ class PreparedPagedSchedules:
+         return self
+ 
+     def release_examples(self):
+-        self.handles = tuple(component.plan.handle for component in self.components)
++        # Keep the ``plans`` attribute name so Ignition AOT's unbacked_sources regex rebinds handles dynamically.
++        self.plans = tuple(component.plan.handle for component in self.components)
+         for component in self.components:
+             component.schedule_storage = None
+         self.storage = self.lengths = self.cu = None
+@@ -108,7 +109,7 @@ class PreparedPagedSchedules:
+             if self.storage_shape is None:
+                 return None
+             storage = torch.zeros(self.storage_shape, dtype=torch.uint8, device=lengths.device)
+-            _update_schedules(lengths, cu, storage, list(self.handles))
++            _update_schedules(lengths, cu, storage, list(self.plans))
+             return storage
+         if self.storage is not None:
+             _update_schedules(self.lengths, self.cu, self.storage,
+diff --git a/hyperflare_recipes/components/projection_overlap.py b/hyperflare_recipes/components/projection_overlap.py
+index 1102f65..5b53af5 100644
+--- a/hyperflare_recipes/components/projection_overlap.py
++++ b/hyperflare_recipes/components/projection_overlap.py
+@@ -752,7 +752,8 @@ class ConcurrentAttentionAux:
+                     self.iq_owner.plan, head_dim=self.iq_head_dim, rope_dim=self.rope_dim, rope_split=True
+                 )
+             side_plans.extend((self.iq_owner.plan, self.iw_owner.plan))
+-            self.selector_handles = [sel.plan.handle for sel in self.selector_owners]
++            # Keep the ``plans`` attribute name so Ignition AOT's unbacked_sources regex rebinds handles dynamically.
++            self.plans = [sel.plan.handle for sel in self.selector_owners]
+             self.selector_starts = [a for a, _ in self.selector_slices]
+             self.selector_ends = [b for _, b in self.selector_slices]
+             self.quant_layouts = tuple(
+@@ -781,7 +782,7 @@ class ConcurrentAttentionAux:
+                 self.iq_scale_kind, self.iq_handle,
+                 self.iw_weight, self.iw_handle,
+                 q_out, iq_out, iw_out, packed_list, scales_list,
+-                self.selector_handles, self.selector_starts, self.selector_ends,
++                self.plans, self.selector_starts, self.selector_ends,
+                 workspace, self.q_head_dim, self.iq_head_dim, self.rope_dim,
+                 float(128 ** -.5 * 32 ** -.5), self.stream_handle, self.handle)
+             order_barrier(query_low, [q_out])
+diff --git a/hyperflare_recipes/recipes/deepseek41/bootstrap.py b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
+index 0727160..3163251 100644
+--- a/hyperflare_recipes/recipes/deepseek41/bootstrap.py
++++ b/hyperflare_recipes/recipes/deepseek41/bootstrap.py
+@@ -1284,10 +1284,69 @@ def _collective_runtimes(config, group, device, *, coordinator, core_storage, ve
+     return collective, prefill, vocabulary, result, draft_vocabulary
+ 
+ 
++class _CaptureCollectives:
++    """Combine multiple collective runtimes into one capture and warmup handle."""
++
++    def __init__(self, *collectives):
++        seen: set[int] = set()
++        items = []
++        for item in collectives:
++            if item is not None and id(item) not in seen:
++                seen.add(id(item))
++                items.append(item)
++        self._items = tuple(items)
++        self._saved_spin_limits: list[tuple[object, list[tuple[object, object]]]] = []
++
++    @property
++    def spin_limit(self):
++        limits = [
++            limit
++            for item in self._items
++            if (limit := getattr(item, "spin_limit", None)) is not None
++        ]
++        return min(limits) if limits else None
++
++    @spin_limit.setter
++    def spin_limit(self, value) -> None:
++        if self._saved_spin_limits and value == self._saved_spin_limits[-1][0]:
++            _, saved = self._saved_spin_limits.pop()
++            for item, prev in saved:
++                item.spin_limit = prev
++            return
++        targets = [
++            (item, limit)
++            for item in self._items
++            if (limit := getattr(item, "spin_limit", None)) is not None
++        ]
++        if value is not None and targets:
++            self._saved_spin_limits.append((min(limit for _, limit in targets), targets))
++        for item, _ in targets:
++            item.spin_limit = value
++
++    @contextlib.contextmanager
++    def capture(self, stream=None):
++        with contextlib.ExitStack() as stack:
++            for item in self._items:
++                stack.enter_context(item.capture(stream=stream))
++            yield
++
++
++def _capture_collective_target(collective, prefill_collective):
++    """Return a single collective handle suitable for ``capture_forwards(collective=...)``."""
++    if collective is None:
++        return prefill_collective
++    if prefill_collective is None or prefill_collective is collective:
++        return collective
++    return _CaptureCollectives(collective, prefill_collective)
++
++
+ def _release_preparation_session_owners(session, *, tight_tp3_resident: bool) -> None:
+     """Release tuning, example, and compiled-program owners before retiring scratch pools."""
+     if tight_tp3_resident:
+-        session.clear_tuning_owners()
++        if hasattr(session, "clear_tuning_owners"):
++            session.clear_tuning_owners()
++        elif hasattr(session, "_clear_tuning_owners"):
++            session._clear_tuning_owners()
+     if hasattr(session, "release_example_owners"):
+         session.release_example_owners()
+     if hasattr(session, "reclaim_programs"):
+@@ -3297,8 +3356,14 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+                  f"{device_memory_info(device)[0] >> 20} MiB available")
+         progress(f"Graph operand allocation by operation: {catalog_bytes}")
+ 
++    tight_exl3_reclaim = bool(
++        tight_tp3_resident
++        or _is_tight_integrated_preparation(device, is_exl3=weights.config.is_exl3, world_size=shard.world_size)
++    )
++
+     def release_dynamic_regions():
+-        if not (tight_tp3_resident and policy.memory.unmap_dynamic_during_compile and config.compile_decoder):
++        if not ((tight_tp3_resident and policy.memory.unmap_dynamic_during_compile and config.compile_decoder)
++                or (tight_exl3_reclaim and not tight_tp3_resident and config.compile_decoder)):
+             return
+         torch.cuda.synchronize(device)
+         _release_dynamic_regions(core_storage, unbacked_dynamic)
+@@ -3368,10 +3433,10 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+         examples.clear()
+         vision_max = vision_storage = None
+         prefill_storage = decoder_storage = scored_storage = storage = decoder = batch = None
+-        _release_preparation_session_owners(session, tight_tp3_resident=tight_tp3_resident)
++        _release_preparation_session_owners(session, tight_tp3_resident=tight_exl3_reclaim)
+         arena.release_preparation()
+         _release_core_storage_preparation_caches(
+-            core_storage, device, tight_tp3_resident=tight_tp3_resident
++            core_storage, device, tight_tp3_resident=tight_exl3_reclaim
+         )
+         release_unused()
+         import gc as _gc
+@@ -3392,18 +3457,17 @@ def prepare_rank(snapshot, config, *, rank, group, progress=None, core_storage=N
+         if core_storage is not None and hasattr(core_storage, "seal_low_window"):
+             core_storage.seal_low_window()
+         _register_cublas_auxiliary_streams(session, device, policy=policy)
++        if progress is not None:
++            progress(f"after reclaim (before compile): {torch.cuda.mem_get_info(device)[0] >> 20} MiB free, "
++                     f"{device_memory_info(device)[0] >> 20} MiB available")
+         _before_run = None
+-        if tight_tp3_resident:
++        if tight_exl3_reclaim:
+             def _before_run(_name):
+                 torch.cuda.empty_cache()
+                 if (torch.cuda.mem_get_info(device)[0] >> 20) < 768:
+                     _gc.collect()
+                     torch.cuda.empty_cache()
+-        capture_collectives = (
+-            (collective, prefill_collective)
+-            if (prefill_collective is not None and prefill_collective is not collective)
+-            else collective
+-        )
++        capture_collectives = _capture_collective_target(collective, prefill_collective)
+         with compile_scope:
+             graphs, compiled = capture_forwards(forwards, signatures, session=session, device=device, stream=stream,
+                 pool=graph_pool, collective=capture_collectives, coordinator=coordinator, compile_decoder=config.compile_decoder,
+diff --git a/hyperflare_recipes/recipes/deepseek41/recipe.py b/hyperflare_recipes/recipes/deepseek41/recipe.py
+index 8cc2cad..63a697e 100644
+--- a/hyperflare_recipes/recipes/deepseek41/recipe.py
++++ b/hyperflare_recipes/recipes/deepseek41/recipe.py
+@@ -926,7 +926,15 @@ RECIPE = Recipe(
+     # Repetition-penalty bounds enable measured use over prompt + output, matching vLLM/HF semantics.
+     sampling_defaults=SamplingDefaults(
+         temperature=1., top_p=1., top_k=-1,
+-        ranges={"repetition_penalty": SamplingRange(1., 1.1)},
++        ranges={
++            "temperature": SamplingRange(0.01, 2.0),
++            "top_p": SamplingRange(0.05, 1.0),
++            "top_k": SamplingRange(-1, 1000),
++            "min_p": SamplingRange(0.0, 1.0),
++            "presence_penalty": SamplingRange(0.0, 2.0),
++            "frequency_penalty": SamplingRange(0.0, 2.0),
++            "repetition_penalty": SamplingRange(1.0, 1.1),
++        },
+     ),
+     checkpoints=(
+         Checkpoint(
+diff --git a/hyperflare_recipes/recipes/deepseek41/staged.py b/hyperflare_recipes/recipes/deepseek41/staged.py
+index b762869..bff92c7 100644
+--- a/hyperflare_recipes/recipes/deepseek41/staged.py
++++ b/hyperflare_recipes/recipes/deepseek41/staged.py
+@@ -860,6 +860,8 @@ def _attention_sig(attn) -> tuple:
+     supports_split_wo = bool(
+         callable(getattr(attn, "supports_split_wo_wait", None)) and attn.supports_split_wo_wait()
+     )
++    cq = getattr(attn, "concurrent_query", None)
++    idx_side = getattr(attn, "index_side", None)
+     return (
+         type(attn).__name__,
+         getattr(attn, "mode", None),
+@@ -877,12 +879,24 @@ def _attention_sig(attn) -> tuple:
+         bool(getattr(attn, "mla_uses_request_page_table", False)),
+         bool(getattr(attn, "mla_fuses_mxfp8_wo", False)),
+         bool(getattr(attn, "mla_fused_q_rope", False)),
++        bool(getattr(attn, "q_b_fused_rope", False)),
++        bool(getattr(attn, "q_b_dense_rope", False)),
++        bool(getattr(attn, "index_query_fused_rope", False)),
++        bool(getattr(attn, "index_query_dense_rope", False)),
+         bool(getattr(attn, "external_tail", False)),
+         bool(getattr(attn, "split_swa_h24", False)),
+-        getattr(attn, "concurrent_query", None) is not None,
++        cq is not None,
++        bool(getattr(cq, "has_indexer", False)),
++        bool(getattr(cq, "q_preencoded", False)),
++        int(getattr(cq, "workspace_nbytes", 0) or 0),
++        tuple(getattr(cq, "selector_starts", ()) or ()),
++        tuple(getattr(cq, "selector_ends", ()) or ()),
++        idx_side is not None,
++        bool(getattr(idx_side, "runs_selector", False)),
+         bool(getattr(attn, "use_attn_micro_tiling", False)),
+         supports_split_wo,
+         getattr(getattr(attn, "output_projection", None), "scratch", None) is None,
++        tuple(getattr(getattr(attn, "output_projection", None), "scratch_layout", ()) or ()),
+     )
+ 
+ 
+@@ -969,13 +983,35 @@ def _layer_structural_signature(
+     """Return an exhaustive hashable tuple covering every Dynamo-traced Python attribute of ``layer``."""
+     experts = getattr(layer, "experts", None)
+     shared = getattr(layer, "shared", None)
++    concurrent_shared = getattr(layer, "concurrent_shared", None)
++    experts_precision = getattr(experts, "precision", None)
++    experts_scale_layouts = getattr(experts, "scale_layouts", None)
+     experts_sig = (
+         None if experts is None else type(experts).__name__,
++        int(getattr(experts, "workspace_nbytes", 0) or 0),
++        int(getattr(getattr(experts, "staged", None), "workspace_nbytes", 0) or 0),
++        tuple(experts_scale_layouts) if experts_scale_layouts is not None else (),
++        len(getattr(experts, "scale_inputs", ()) or ()),
++        bool(getattr(experts, "supports_preinit_scatter", False)),
++        bool(getattr(experts, "supports_w1_scale_reuse", False)),
++        bool(getattr(experts, "supports_async_csf_decode", False)),
+         bool(getattr(experts, "async_csf_reuses_across_halves", False)),
++        bool(getattr(experts, "integrated_routing", False)),
++        bool(getattr(experts, "prequantized_input", False)),
++        bool(getattr(experts, "accepts_prequant_mxfp8", False)),
++        bool(getattr(experts, "accepts_prequant_a4", False)),
++        bool(getattr(experts, "grouped_output", False)),
++        experts_precision.get("a4_prefill") if isinstance(experts_precision, dict) else None,
+         bool(getattr(experts, "has_parked_experts", False)),
+         None if shared is None else type(shared).__name__,
++        int(getattr(getattr(shared, "up_projection", None), "workspace_nbytes", 0) or 0),
++        int(getattr(getattr(shared, "down_projection", None), "workspace_nbytes", 0) or 0),
++        int(getattr(getattr(shared, "down_projection", None), "streamk_nbytes", 0) or 0),
+         bool(getattr(shared, "supports_residual", False)),
+-        getattr(layer, "concurrent_shared", None) is not None,
++        concurrent_shared is not None,
++        int(getattr(concurrent_shared, "workspace_nbytes", 0) or 0),
++        int(getattr(concurrent_shared, "streamk_nbytes", 0) or 0),
++        int(getattr(concurrent_shared, "streamk_offset", 0) or 0),
+         bool(getattr(layer, "shared_joins_before_experts", False)),
+         bool(getattr(layer, "prefill_shared_preinit_scatter", False)),
+         bool(getattr(layer, "prefill_reuse_w1_scales", False)),
+@@ -2298,7 +2334,10 @@ class _PackedProposalStage:
+         self.gather = packed.gather
+         self.broadcast = packed.broadcast
+         self.send_shape = getattr(packed, "send_shape", None)
++        self.slot_offset = getattr(packed, "slot_offset", 0)
++        self.pl_offset = getattr(packed, "pl_offset", 0)
+         self.sv_offset = getattr(packed, "sv_offset", 0)
++        self.sub_offset = getattr(packed, "sub_offset", 0)
+         self.row_bytes = getattr(packed, "row_bytes", 0)
+         self.layout = layout
+ 
+@@ -2365,11 +2404,17 @@ class _PackedProposalStage:
+             torch.library.wrap_triton(_pack_confidence_and_valid_kernel)[(1,)](
+                 confidence,
+                 proposal.active,
++                slots,
++                prefix_lim,
++                submitted,
+                 send,
+                 confidence.stride(0),
+                 B=batch,
+                 D=depth,
++                SLOT_OFFSET=self.slot_offset,
++                PL_OFFSET=self.pl_offset,
+                 SV_OFFSET=self.sv_offset,
++                SUB_OFFSET=self.sub_offset,
+                 BLOCK_B=triton.next_power_of_2(batch),
+                 num_warps=4,
+             )
+@@ -2387,7 +2432,10 @@ class _PackedProposalStage:
+                 D=depth,
+                 CAP=cap,
+                 OUT_D=out_d,
++                SLOT_OFFSET=self.slot_offset,
++                PL_OFFSET=self.pl_offset,
+                 SV_OFFSET=self.sv_offset,
++                SUB_OFFSET=self.sub_offset,
+                 ROW_BYTES=self.row_bytes,
+                 WORLD=self.world,
+                 BLOCK_CAP=block_cap,

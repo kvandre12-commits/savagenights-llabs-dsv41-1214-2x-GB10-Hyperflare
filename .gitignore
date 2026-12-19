@@ -1,0 +1,17 @@
+# Local environment & runtime state
+scripts/local.sh
+.env
+state/
+state-tf/
+logs/
+converted/
+flare-src/
+exl3-build/
+hyperflare-recipes/
+*.pid
+*.log
+*.pem
+*.token
+__pycache__/
+*.pyc
+.DS_Store

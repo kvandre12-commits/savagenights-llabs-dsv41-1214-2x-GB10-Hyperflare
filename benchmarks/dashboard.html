@@ -1,0 +1,1389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>SAVAGENIGHTS LLABS — Sparkrun Benchmark Comparison</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #121722;
+    --panel-2: #171d2b;
+    --border: #252e42;
+    --text: #e6edf7;
+    --muted: #8b99b2;
+    --dim-line: #334057;
+    --accent: #10b981;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.45;
+  }
+  header {
+    padding: 20px 28px 14px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    background: linear-gradient(180deg, #101520 0%, var(--bg) 100%);
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 1.25rem;
+    letter-spacing: 0.02em;
+    font-weight: 700;
+  }
+  .brand p {
+    margin: 3px 0 0;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+  }
+  .toggle-btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 13px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.15s ease;
+  }
+  .toggle-btn.active {
+    border-color: var(--accent);
+    background: rgba(16, 185, 129, 0.14);
+    color: #a7f3d0;
+  }
+  select.filter-select {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    padding: 7px 11px;
+    border-radius: 8px;
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  main {
+    max-width: 1440px;
+    margin: 0 auto;
+    padding: 20px 28px 40px;
+  }
+  .recipe-bar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .recipe-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 9px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--panel);
+    color: var(--muted);
+    cursor: pointer;
+    font-size: 0.86rem;
+    font-weight: 600;
+    transition: all 0.18s ease;
+    opacity: 0.55;
+  }
+  .recipe-pill:hover { opacity: 0.9; border-color: #3f4f70; }
+  .recipe-pill.focused {
+    opacity: 1;
+    color: var(--text);
+    background: var(--panel-2);
+    box-shadow: 0 0 0 1px var(--pill-color), 0 4px 20px rgba(0, 0, 0, 0.45);
+    border-color: var(--pill-color);
+  }
+  .swatch {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--pill-color);
+    box-shadow: 0 0 8px var(--pill-color);
+  }
+  .recipe-pill:not(.focused) .swatch {
+    box-shadow: none;
+    filter: saturate(0.25) brightness(0.75);
+  }
+  .live-badge {
+    font-size: 0.68rem;
+    letter-spacing: 0.06em;
+    padding: 2px 6px;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.18);
+    color: #34d399;
+    border: 1px solid rgba(52, 211, 153, 0.4);
+  }
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 14px;
+    margin-bottom: 20px;
+  }
+  .kpi-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 15px 17px;
+  }
+  .kpi-label {
+    font-size: 0.76rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--muted);
+  }
+  .kpi-value {
+    font-size: 1.65rem;
+    font-weight: 700;
+    margin-top: 5px;
+    letter-spacing: -0.02em;
+  }
+  .kpi-sub {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-top: 4px;
+  }
+  .delta-pos { color: #34d399; font-weight: 600; }
+  .delta-neg { color: #fb7185; font-weight: 600; }
+  .chart-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    margin-bottom: 22px;
+  }
+  @media (max-width: 980px) {
+    .chart-grid { grid-template-columns: 1fr; }
+  }
+  .chart-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px 12px;
+  }
+  .chart-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    margin-bottom: 10px;
+  }
+  .chart-head h2 {
+    margin: 0;
+    font-size: 0.96rem;
+    font-weight: 650;
+  }
+  .chart-head span {
+    font-size: 0.76rem;
+    color: var(--muted);
+  }
+  svg.chart-svg {
+    width: 100%;
+    height: auto;
+    display: block;
+    overflow: visible;
+  }
+  .table-card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+    overflow-x: auto;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.84rem;
+  }
+  th, td {
+    padding: 9px 12px;
+    text-align: right;
+    border-bottom: 1px solid #1d2536;
+  }
+  th:first-child, td:first-child { text-align: left; }
+  th {
+    color: var(--muted);
+    font-weight: 600;
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+  }
+  tr.data-row {
+    cursor: pointer;
+    transition: background 0.14s ease, opacity 0.14s ease;
+  }
+  tr.data-row.dimmed { opacity: 0.36; }
+  tr.data-row.dimmed:hover { opacity: 0.78; background: rgba(255,255,255,0.03); }
+  tr.data-row.focused {
+    background: rgba(16, 185, 129, 0.08);
+    font-weight: 600;
+  }
+  .tooltip {
+    position: fixed;
+    pointer-events: none;
+    background: #0d121c;
+    border: 1px solid #3a4a69;
+    color: var(--text);
+    padding: 8px 11px;
+    border-radius: 8px;
+    font-size: 0.78rem;
+    box-shadow: 0 8px 26px rgba(0,0,0,0.6);
+    opacity: 0;
+    transition: opacity 0.1s ease;
+    z-index: 99;
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>SAVAGENIGHTS LLABS · 2× DGX Spark GB10 Benchmark Studio</h1>
+    <p>Click any recipe below to spotlight it — unfocused / inactive builds dim into the background for instant visual comparison.</p>
+  </div>
+  <div class="controls">
+    <label style="font-size:0.8rem;color:var(--muted);">Prompt Size:</label>
+    <select id="ppSelect" class="filter-select"></select>
+    <button id="focusModeBtn" class="toggle-btn active">Focus Mode (Dim Unfocused)</button>
+  </div>
+</header>
+
+<main>
+  <div id="recipeBar" class="recipe-bar"></div>
+  <div id="kpiGrid" class="kpi-grid"></div>
+
+  <div class="chart-grid">
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Aggregate Decode Throughput vs Concurrency</h2>
+        <span>tok/s (higher is better)</span>
+      </div>
+      <div id="chartAggDecode"></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Per-Request Decode Speed vs Concurrency</h2>
+        <span>tok/s per stream (higher is better)</span>
+      </div>
+      <div id="chartReqDecode"></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Cold Prefill Throughput vs Prompt Length (C1)</h2>
+        <span>tok/s (higher is better)</span>
+      </div>
+      <div id="chartPrefill"></div>
+    </div>
+
+    <div class="chart-card">
+      <div class="chart-head">
+        <h2>Peak Aggregate Decode Comparison</h2>
+        <span>best observed tok/s per build</span>
+      </div>
+      <div id="chartPeakBars"></div>
+    </div>
+  </div>
+
+  <div class="table-card">
+    <div class="chart-head">
+      <h2>Detailed Sparkrun Measurements</h2>
+      <span>Click any row to spotlight that build</span>
+    </div>
+    <table>
+      <thead>
+        <tr>
+          <th>Build / Recipe</th>
+          <th>Concurrency</th>
+          <th>Prompt (tok)</th>
+          <th>Gen (tok)</th>
+          <th>Prefill (tok/s)</th>
+          <th>Agg Decode (tok/s)</th>
+          <th>Per-Req Decode (tok/s)</th>
+          <th>Peak (tok/s)</th>
+        </tr>
+      </thead>
+      <tbody id="tableBody"></tbody>
+    </table>
+  </div>
+</main>
+
+<div id="tooltip" class="tooltip"></div>
+
+<script>
+const DATA = {
+  "runs": [
+    {
+      "id": "tensorfold-3bpw-dspark4",
+      "name": "TensorFold 3bpw + 4-bit DSpark",
+      "source_file": "tensorfold-3bpw-dspark4.json",
+      "model": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "max_concurrency": 4,
+      "color": "#10b981",
+      "points": [
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 261738.29,
+          "pp_std": 51078.83,
+          "tg_tps": 42.4,
+          "tg_std": 6.88,
+          "tg_req_tps": 42.4,
+          "peak_tps": 43.0,
+          "ttft_ms": 2.0
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 401851.22,
+          "pp_std": 8870.96,
+          "tg_tps": 50.08,
+          "tg_std": 0.41,
+          "tg_req_tps": 50.08,
+          "peak_tps": 50.5,
+          "ttft_ms": 5.1
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 661163.01,
+          "pp_std": 169438.31,
+          "tg_tps": 49.19,
+          "tg_std": 15.04,
+          "tg_req_tps": 49.19,
+          "peak_tps": 50.0,
+          "ttft_ms": 12.4
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 809.89,
+          "pp_std": 1.17,
+          "tg_tps": 64.79,
+          "tg_std": 1.88,
+          "tg_req_tps": 37.18,
+          "peak_tps": 75.5,
+          "ttft_ms": 632.2
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 705.75,
+          "pp_std": 99.28,
+          "tg_tps": 35.64,
+          "tg_std": 4.93,
+          "tg_req_tps": 48.65,
+          "peak_tps": 50.5,
+          "ttft_ms": 2901.9
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 1233.2,
+          "pp_std": 126.38,
+          "tg_tps": 26.62,
+          "tg_std": 0.37,
+          "tg_req_tps": 54.01,
+          "peak_tps": 57.0,
+          "ttft_ms": 6642.9
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 517.89,
+          "pp_std": 290.09,
+          "tg_tps": 59.23,
+          "tg_std": 14.51,
+          "tg_req_tps": 31.91,
+          "peak_tps": 82.0,
+          "ttft_ms": 988.6
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 597.27,
+          "pp_std": 22.3,
+          "tg_tps": 33.92,
+          "tg_std": 0.98,
+          "tg_req_tps": 47.52,
+          "peak_tps": 55.5,
+          "ttft_ms": 3428.9
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 1064.38,
+          "pp_std": 20.02,
+          "tg_tps": 17.89,
+          "tg_std": 0.37,
+          "tg_req_tps": 50.88,
+          "peak_tps": 54.0,
+          "ttft_ms": 7696.5
+        }
+      ]
+    },
+    {
+      "id": "flare-2.9bpw-default",
+      "name": "Hyperflare 2.92bpw (Aliasocracy)",
+      "source_file": "flare-2.9bpw-default.json",
+      "model": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "max_concurrency": 16,
+      "color": "#38bdf8",
+      "points": [
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1119.42,
+          "pp_std": 15.39,
+          "tg_tps": 52.33,
+          "tg_std": 1.35,
+          "tg_req_tps": 52.33,
+          "peak_tps": 52.5,
+          "ttft_ms": 457.4
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2291.05,
+          "pp_std": 31.02,
+          "tg_tps": 46.12,
+          "tg_std": 2.41,
+          "tg_req_tps": 46.12,
+          "peak_tps": 46.5,
+          "ttft_ms": 893.9
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 3221.92,
+          "pp_std": 23.43,
+          "tg_tps": 45.65,
+          "tg_std": 2.65,
+          "tg_req_tps": 45.65,
+          "peak_tps": 46.0,
+          "ttft_ms": 2542.6
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1105.33,
+          "pp_std": 21.81,
+          "tg_tps": 70.7,
+          "tg_std": 1.77,
+          "tg_req_tps": 36.07,
+          "peak_tps": 73.0,
+          "ttft_ms": 463.2
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2345.84,
+          "pp_std": 1.42,
+          "tg_tps": 68.19,
+          "tg_std": 0.99,
+          "tg_req_tps": 35.83,
+          "peak_tps": 72.5,
+          "ttft_ms": 873.0
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 3227.88,
+          "pp_std": 2.33,
+          "tg_tps": 74.91,
+          "tg_std": 1.21,
+          "tg_req_tps": 38.35,
+          "peak_tps": 77.5,
+          "ttft_ms": 2537.9
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 972.19,
+          "pp_std": 202.57,
+          "tg_tps": 96.32,
+          "tg_std": 1.7,
+          "tg_req_tps": 26.84,
+          "peak_tps": 108.5,
+          "ttft_ms": 526.6
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2328.74,
+          "pp_std": 20.78,
+          "tg_tps": 106.5,
+          "tg_std": 1.59,
+          "tg_req_tps": 28.68,
+          "peak_tps": 116.5,
+          "ttft_ms": 879.4
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 3285.96,
+          "pp_std": 8.61,
+          "tg_tps": 104.12,
+          "tg_std": 2.89,
+          "tg_req_tps": 28.48,
+          "peak_tps": 116.0,
+          "ttft_ms": 2493.0
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 922.61,
+          "pp_std": 241.32,
+          "tg_tps": 127.27,
+          "tg_std": 9.58,
+          "tg_req_tps": 18.88,
+          "peak_tps": 154.0,
+          "ttft_ms": 555.0
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2395.24,
+          "pp_std": 4.33,
+          "tg_tps": 133.54,
+          "tg_std": 3.22,
+          "tg_req_tps": 18.16,
+          "peak_tps": 149.5,
+          "ttft_ms": 855.0
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 3251.03,
+          "pp_std": 57.31,
+          "tg_tps": 110.95,
+          "tg_std": 7.59,
+          "tg_req_tps": 15.96,
+          "peak_tps": 131.0,
+          "ttft_ms": 2519.8
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1048.52,
+          "pp_std": 121.18,
+          "tg_tps": 188.15,
+          "tg_std": 4.71,
+          "tg_req_tps": 13.87,
+          "peak_tps": 227.5,
+          "ttft_ms": 488.3
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2411.64,
+          "pp_std": 17.11,
+          "tg_tps": 197.63,
+          "tg_std": 0.87,
+          "tg_req_tps": 13.66,
+          "peak_tps": 223.5,
+          "ttft_ms": 849.2
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 3102.68,
+          "pp_std": 34.92,
+          "tg_tps": 186.49,
+          "tg_std": 8.54,
+          "tg_req_tps": 12.91,
+          "peak_tps": 212.0,
+          "ttft_ms": 2640.3
+        }
+      ]
+    },
+    {
+      "id": "savagenights-3bpw-flare-default",
+      "name": "SAVAGENIGHTS 3.0bpw (Hyperflare)",
+      "source_file": "savagenights-3bpw-flare-default.json",
+      "model": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "max_concurrency": 16,
+      "color": "#f59e0b",
+      "points": [
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1058.49,
+          "pp_std": 11.45,
+          "tg_tps": 39.41,
+          "tg_std": 0.0,
+          "tg_req_tps": 39.41,
+          "peak_tps": 40.0,
+          "ttft_ms": 483.7
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2243.16,
+          "pp_std": 7.54,
+          "tg_tps": 38.12,
+          "tg_std": 0.14,
+          "tg_req_tps": 38.12,
+          "peak_tps": 38.5,
+          "ttft_ms": 913.0
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2636.03,
+          "pp_std": 30.28,
+          "tg_tps": 37.88,
+          "tg_std": 1.86,
+          "tg_req_tps": 37.88,
+          "peak_tps": 38.5,
+          "ttft_ms": 3107.7
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1071.96,
+          "pp_std": 6.87,
+          "tg_tps": 50.58,
+          "tg_std": 1.62,
+          "tg_req_tps": 26.28,
+          "peak_tps": 53.0,
+          "ttft_ms": 477.6
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2296.27,
+          "pp_std": 15.14,
+          "tg_tps": 53.37,
+          "tg_std": 0.21,
+          "tg_req_tps": 27.16,
+          "peak_tps": 55.0,
+          "ttft_ms": 891.9
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2687.14,
+          "pp_std": 31.77,
+          "tg_tps": 51.11,
+          "tg_std": 0.67,
+          "tg_req_tps": 26.33,
+          "peak_tps": 53.5,
+          "ttft_ms": 3048.6
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 881.46,
+          "pp_std": 227.77,
+          "tg_tps": 64.72,
+          "tg_std": 2.12,
+          "tg_req_tps": 18.33,
+          "peak_tps": 74.5,
+          "ttft_ms": 580.9
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2312.62,
+          "pp_std": 49.89,
+          "tg_tps": 68.45,
+          "tg_std": 0.49,
+          "tg_req_tps": 19.18,
+          "peak_tps": 78.0,
+          "ttft_ms": 885.6
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2656.75,
+          "pp_std": 87.31,
+          "tg_tps": 60.02,
+          "tg_std": 11.5,
+          "tg_req_tps": 17.76,
+          "peak_tps": 73.5,
+          "ttft_ms": 3083.5
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 812.55,
+          "pp_std": 277.83,
+          "tg_tps": 91.99,
+          "tg_std": 6.53,
+          "tg_req_tps": 13.4,
+          "peak_tps": 110.0,
+          "ttft_ms": 630.1
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2327.44,
+          "pp_std": 4.49,
+          "tg_tps": 107.63,
+          "tg_std": 0.44,
+          "tg_req_tps": 14.51,
+          "peak_tps": 119.5,
+          "ttft_ms": 879.9
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2817.39,
+          "pp_std": 7.37,
+          "tg_tps": 107.45,
+          "tg_std": 0.46,
+          "tg_req_tps": 14.39,
+          "peak_tps": 118.5,
+          "ttft_ms": 2907.7
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 905.34,
+          "pp_std": 177.82,
+          "tg_tps": 126.39,
+          "tg_std": 8.13,
+          "tg_req_tps": 9.11,
+          "peak_tps": 150.5,
+          "ttft_ms": 565.5
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2365.05,
+          "pp_std": 8.02,
+          "tg_tps": 137.63,
+          "tg_std": 0.39,
+          "tg_req_tps": 9.45,
+          "peak_tps": 156.0,
+          "ttft_ms": 865.9
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2852.4,
+          "pp_std": 0.67,
+          "tg_tps": 136.35,
+          "tg_std": 2.71,
+          "tg_req_tps": 9.24,
+          "peak_tps": 152.5,
+          "ttft_ms": 2872.0
+        }
+      ]
+    },
+    {
+      "id": "savagenights-3bpw-flare-resident-scales",
+      "name": "SAVAGENIGHTS 3.0bpw (resident-scales)",
+      "source_file": "savagenights-3bpw-flare-resident-scales.json",
+      "model": "deepseek-ai/DeepSeek-V4-Flash-0731",
+      "max_concurrency": 16,
+      "color": "#a78bfa",
+      "points": [
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1063.0,
+          "pp_std": 1.9,
+          "tg_tps": 36.94,
+          "tg_std": 1.19,
+          "tg_req_tps": 36.94,
+          "peak_tps": 37.5,
+          "ttft_ms": 481.7
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2335.3,
+          "pp_std": 23.38,
+          "tg_tps": 38.23,
+          "tg_std": 1.43,
+          "tg_req_tps": 38.23,
+          "peak_tps": 38.5,
+          "ttft_ms": 877.0
+        },
+        {
+          "concurrency": 1,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2697.73,
+          "pp_std": 26.77,
+          "tg_tps": 38.42,
+          "tg_std": 0.46,
+          "tg_req_tps": 38.42,
+          "peak_tps": 38.5,
+          "ttft_ms": 3036.6
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 1088.11,
+          "pp_std": 7.06,
+          "tg_tps": 49.9,
+          "tg_std": 0.08,
+          "tg_req_tps": 25.42,
+          "peak_tps": 52.0,
+          "ttft_ms": 470.5
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2246.35,
+          "pp_std": 19.81,
+          "tg_tps": 49.65,
+          "tg_std": 1.13,
+          "tg_req_tps": 25.85,
+          "peak_tps": 52.5,
+          "ttft_ms": 911.7
+        },
+        {
+          "concurrency": 2,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2656.93,
+          "pp_std": 42.56,
+          "tg_tps": 51.39,
+          "tg_std": 0.04,
+          "tg_req_tps": 26.96,
+          "peak_tps": 55.0,
+          "ttft_ms": 3083.3
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 865.05,
+          "pp_std": 208.57,
+          "tg_tps": 69.09,
+          "tg_std": 4.83,
+          "tg_req_tps": 19.11,
+          "peak_tps": 78.0,
+          "ttft_ms": 591.9
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2352.39,
+          "pp_std": 4.98,
+          "tg_tps": 70.43,
+          "tg_std": 3.45,
+          "tg_req_tps": 18.62,
+          "peak_tps": 76.5,
+          "ttft_ms": 870.6
+        },
+        {
+          "concurrency": 4,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2700.56,
+          "pp_std": 117.39,
+          "tg_tps": 63.42,
+          "tg_std": 13.37,
+          "tg_req_tps": 19.58,
+          "peak_tps": 80.5,
+          "ttft_ms": 3033.4
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 805.41,
+          "pp_std": 282.47,
+          "tg_tps": 89.23,
+          "tg_std": 5.66,
+          "tg_req_tps": 13.07,
+          "peak_tps": 108.0,
+          "ttft_ms": 635.7
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2298.22,
+          "pp_std": 60.45,
+          "tg_tps": 101.48,
+          "tg_std": 0.09,
+          "tg_req_tps": 13.56,
+          "peak_tps": 111.0,
+          "ttft_ms": 891.1
+        },
+        {
+          "concurrency": 8,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2777.44,
+          "pp_std": 5.71,
+          "tg_tps": 97.89,
+          "tg_std": 0.76,
+          "tg_req_tps": 13.37,
+          "peak_tps": 110.0,
+          "ttft_ms": 2949.5
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 512,
+          "response_size": 128,
+          "pp_tps": 890.62,
+          "pp_std": 171.31,
+          "tg_tps": 128.14,
+          "tg_std": 11.36,
+          "tg_req_tps": 9.44,
+          "peak_tps": 156.5,
+          "ttft_ms": 574.9
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 2048,
+          "response_size": 128,
+          "pp_tps": 2343.22,
+          "pp_std": 4.09,
+          "tg_tps": 139.37,
+          "tg_std": 3.2,
+          "tg_req_tps": 9.65,
+          "peak_tps": 159.5,
+          "ttft_ms": 874.0
+        },
+        {
+          "concurrency": 16,
+          "context_size": 0,
+          "prompt_size": 8192,
+          "response_size": 128,
+          "pp_tps": 2774.85,
+          "pp_std": 5.14,
+          "tg_tps": 132.77,
+          "tg_std": 0.68,
+          "tg_req_tps": 8.99,
+          "peak_tps": 148.0,
+          "ttft_ms": 2952.2
+        }
+      ]
+    }
+  ],
+  "active_id": "savagenights-3bpw-flare-default",
+  "live_id": "savagenights-3bpw-flare-default"
+};
+
+let focusedId = DATA.active_id || (DATA.runs[0] && DATA.runs[0].id) || null;
+let focusMode = true;
+let selectedPP = null;
+
+const allPPs = [...new Set(DATA.runs.flatMap(r => r.points.map(p => p.prompt_size)))].sort((a,b) => a - b);
+selectedPP = allPPs.includes(2048) ? 2048 : (allPPs[0] || 2048);
+
+const ppSelect = document.getElementById("ppSelect");
+allPPs.forEach(pp => {
+  const opt = document.createElement("option");
+  opt.value = pp;
+  opt.textContent = `${pp} tok`;
+  if (pp === selectedPP) opt.selected = true;
+  ppSelect.appendChild(opt);
+});
+ppSelect.addEventListener("change", () => {
+  selectedPP = Number(ppSelect.value);
+  renderAll();
+});
+
+const focusBtn = document.getElementById("focusModeBtn");
+focusBtn.addEventListener("click", () => {
+  focusMode = !focusMode;
+  focusBtn.classList.toggle("active", focusMode);
+  focusBtn.textContent = focusMode ? "Focus Mode (Dim Unfocused)" : "Compare All (Full Brightness)";
+  renderAll();
+});
+
+const tooltip = document.getElementById("tooltip");
+function showTip(evt, html) {
+  tooltip.innerHTML = html;
+  tooltip.style.left = (evt.clientX + 14) + "px";
+  tooltip.style.top = (evt.clientY - 12) + "px";
+  tooltip.style.opacity = "1";
+}
+function hideTip() { tooltip.style.opacity = "0"; }
+
+function isHighlighted(run) {
+  return !focusMode || run.id === focusedId;
+}
+
+function orderedRuns() {
+  // Draw unfocused runs first (background), focused run last (foreground on top)
+  return [...DATA.runs].sort((a, b) => (a.id === focusedId ? 1 : b.id === focusedId ? -1 : 0));
+}
+
+function renderRecipeBar() {
+  const bar = document.getElementById("recipeBar");
+  bar.innerHTML = "";
+  DATA.runs.forEach(run => {
+    const btn = document.createElement("button");
+    btn.className = "recipe-pill" + (run.id === focusedId ? " focused" : "");
+    btn.style.setProperty("--pill-color", run.color);
+    const liveHtml = run.id === DATA.live_id ? `<span class="live-badge">● LIVE</span>` : "";
+    btn.innerHTML = `<span class="swatch"></span><span>${run.name}</span>${liveHtml}`;
+    btn.onclick = () => { focusedId = run.id; renderAll(); };
+    bar.appendChild(btn);
+  });
+}
+
+function renderKPIs() {
+  const grid = document.getElementById("kpiGrid");
+  const cur = DATA.runs.find(r => r.id === focusedId) || DATA.runs[0];
+  if (!cur) return;
+  const others = DATA.runs.filter(r => r.id !== cur.id);
+
+  const c1 = cur.points.find(p => p.concurrency === 1 && p.prompt_size === selectedPP) || cur.points.find(p => p.concurrency === 1);
+  const maxAgg = Math.max(...cur.points.map(p => p.tg_tps), 0);
+  const maxC = cur.points.reduce((best, p) => p.tg_tps >= (best?.tg_tps || 0) ? p : best, null);
+  const maxPP = Math.max(...cur.points.filter(p => p.concurrency === 1).map(p => p.pp_tps), 0);
+
+  function deltaStr(val, otherVals) {
+    if (!otherVals.length || !val) return "Single build loaded";
+    const ref = Math.max(...otherVals);
+    if (!ref) return "";
+    const pct = ((val - ref) / ref) * 100;
+    const cls = pct >= 0 ? "delta-pos" : "delta-neg";
+    const sign = pct >= 0 ? "+" : "";
+    return `<span class="${cls}">${sign}${pct.toFixed(1)}%</span> vs best other (${ref.toFixed(1)})`;
+  }
+
+  const otherC1 = others.map(r => (r.points.find(p => p.concurrency === 1 && p.prompt_size === selectedPP) || r.points.find(p => p.concurrency === 1))?.tg_tps || 0).filter(Boolean);
+  const otherMaxAgg = others.map(r => Math.max(...r.points.map(p => p.tg_tps), 0)).filter(Boolean);
+  const otherMaxPP = others.map(r => Math.max(...r.points.filter(p => p.concurrency === 1).map(p => p.pp_tps), 0)).filter(Boolean);
+
+  grid.innerHTML = `
+    <div class="kpi-card" style="border-top: 3px solid ${cur.color}">
+      <div class="kpi-label">Focused Recipe</div>
+      <div class="kpi-value" style="font-size:1.15rem;color:${cur.color}">${cur.name}</div>
+      <div class="kpi-sub">${cur.id === DATA.live_id ? "● Currently serving on :8889" : "Inactive / historical run"}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">C1 Single-Stream Decode (pp=${selectedPP})</div>
+      <div class="kpi-value">${c1 ? c1.tg_tps.toFixed(2) : "—"} <span style="font-size:0.9rem;color:var(--muted)">tok/s</span></div>
+      <div class="kpi-sub">${deltaStr(c1 ? c1.tg_tps : 0, otherC1)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Peak Aggregate Decode</div>
+      <div class="kpi-value">${maxAgg.toFixed(2)} <span style="font-size:0.9rem;color:var(--muted)">tok/s</span></div>
+      <div class="kpi-sub">${maxC ? `at C${maxC.concurrency} · ` : ""}${deltaStr(maxAgg, otherMaxAgg)}</div>
+    </div>
+    <div class="kpi-card">
+      <div class="kpi-label">Peak Cold Prefill (C1)</div>
+      <div class="kpi-value">${maxPP.toFixed(0)} <span style="font-size:0.9rem;color:var(--muted)">tok/s</span></div>
+      <div class="kpi-sub">${deltaStr(maxPP, otherMaxPP)}</div>
+    </div>
+  `;
+}
+
+function renderLineChart(containerId, xValues, xLabelFn, getValFn, unit) {
+  const el = document.getElementById(containerId);
+  const W = 560, H = 260, pad = { t: 18, r: 24, b: 38, l: 56 };
+  const plotW = W - pad.l - pad.r, plotH = H - pad.t - pad.b;
+
+  let maxY = 1;
+  DATA.runs.forEach(r => xValues.forEach(x => {
+    const v = getValFn(r, x);
+    if (v != null && v > maxY) maxY = v;
+  }));
+  maxY = maxY * 1.15;
+
+  const xPos = (idx) => pad.l + (xValues.length <= 1 ? plotW / 2 : (idx / (xValues.length - 1)) * plotW);
+  const yPos = (v) => pad.t + plotH - (v / maxY) * plotH;
+
+  let svg = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}">`;
+  // Gridlines
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxY / 4) * i;
+    const y = yPos(val);
+    svg += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#1f283a" stroke-width="1" />`;
+    svg += `<text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" fill="#7d8ba3" font-size="11">${val >= 1000 ? (val/1000).toFixed(1)+'k' : Math.round(val)}</text>`;
+  }
+  xValues.forEach((x, idx) => {
+    const cx = xPos(idx);
+    svg += `<text x="${cx}" y="${H - 12}" text-anchor="middle" fill="#9fb0cc" font-size="11">${xLabelFn(x)}</text>`;
+  });
+
+  // Series (unfocused darkened in background, focused glowing in foreground)
+  orderedRuns().forEach(run => {
+    const hi = isHighlighted(run);
+    const stroke = hi ? run.color : "#475569";
+    const opacity = hi ? 1.0 : 0.24;
+    const sw = hi ? 3.2 : 1.8;
+
+    const coords = [];
+    xValues.forEach((x, idx) => {
+      const v = getValFn(run, x);
+      if (v != null && v > 0) coords.push({ x: xPos(idx), y: yPos(v), val: v, rawX: x });
+    });
+    if (!coords.length) return;
+
+    if (hi && coords.length > 1) {
+      const areaD = `M ${coords[0].x} ${pad.t + plotH} ` + coords.map(c => `L ${c.x} ${c.y}`).join(" ") + ` L ${coords[coords.length-1].x} ${pad.t + plotH} Z`;
+      svg += `<path d="${areaD}" fill="${run.color}" opacity="0.11" />`;
+    }
+    if (coords.length > 1) {
+      const d = coords.map((c, i) => `${i === 0 ? "M" : "L"} ${c.x} ${c.y}`).join(" ");
+      svg += `<path d="${d}" fill="none" stroke="${stroke}" stroke-width="${sw}" opacity="${opacity}" stroke-linejoin="round" stroke-linecap="round" />`;
+    }
+    coords.forEach(c => {
+      const tip = `<b>${run.name}</b><br/>${xLabelFn(c.rawX)}: <b>${c.val.toFixed(1)} ${unit}</b>`;
+      svg += `<circle cx="${c.x}" cy="${c.y}" r="${hi ? 5 : 3.5}" fill="${stroke}" opacity="${opacity}" stroke="#0b0e14" stroke-width="1.5"
+        style="cursor:pointer"
+        onmouseenter='showTip(event, ${JSON.stringify(tip)})' onmouseleave="hideTip()"
+        onclick='focusedId=${JSON.stringify(run.id)};renderAll()' />`;
+      if (hi) {
+        svg += `<text x="${c.x}" y="${c.y - 9}" text-anchor="middle" fill="${run.color}" font-size="11" font-weight="700">${c.val >= 1000 ? (c.val/1000).toFixed(1)+'k' : c.val.toFixed(1)}</text>`;
+      }
+    });
+  });
+
+  svg += `</svg>`;
+  el.innerHTML = svg;
+}
+
+function renderGroupedBarChart(containerId, xValues, xLabelFn, getValFn, unit) {
+  const el = document.getElementById(containerId);
+  const W = 560, H = 260, pad = { t: 18, r: 20, b: 38, l: 56 };
+  const plotW = W - pad.l - pad.r, plotH = H - pad.t - pad.b;
+
+  let maxY = 1;
+  DATA.runs.forEach(r => xValues.forEach(x => {
+    const v = getValFn(r, x);
+    if (v != null && v > maxY) maxY = v;
+  }));
+  maxY = maxY * 1.18;
+
+  const groupW = plotW / Math.max(xValues.length, 1);
+  const nRuns = Math.max(DATA.runs.length, 1);
+  const barW = Math.min(34, (groupW * 0.72) / nRuns);
+  const yPos = (v) => pad.t + plotH - (v / maxY) * plotH;
+
+  let svg = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}">`;
+  for (let i = 0; i <= 4; i++) {
+    const val = (maxY / 4) * i;
+    const y = yPos(val);
+    svg += `<line x1="${pad.l}" y1="${y}" x2="${W - pad.r}" y2="${y}" stroke="#1f283a" stroke-width="1" />`;
+    svg += `<text x="${pad.l - 8}" y="${y + 4}" text-anchor="end" fill="#7d8ba3" font-size="11">${Math.round(val)}</text>`;
+  }
+
+  xValues.forEach((x, gi) => {
+    const gx = pad.l + gi * groupW + groupW / 2;
+    svg += `<text x="${gx}" y="${H - 12}" text-anchor="middle" fill="#9fb0cc" font-size="11">${xLabelFn(x)}</text>`;
+    const totalW = nRuns * barW + (nRuns - 1) * 4;
+    const startX = gx - totalW / 2;
+
+    DATA.runs.forEach((run, ri) => {
+      const v = getValFn(run, x);
+      if (!v) return;
+      const hi = isHighlighted(run);
+      const fill = hi ? run.color : "#3b475e";
+      const opacity = hi ? 0.95 : 0.25;
+      const bx = startX + ri * (barW + 4);
+      const by = yPos(v);
+      const bh = pad.t + plotH - by;
+      const tip = `<b>${run.name}</b><br/>${xLabelFn(x)}: <b>${v.toFixed(1)} ${unit}</b>`;
+      svg += `<rect x="${bx}" y="${by}" width="${barW}" height="${bh}" rx="4" fill="${fill}" opacity="${opacity}"
+        style="cursor:pointer"
+        onmouseenter='showTip(event, ${JSON.stringify(tip)})' onmouseleave="hideTip()"
+        onclick='focusedId=${JSON.stringify(run.id)};renderAll()' />`;
+      if (hi) {
+        svg += `<text x="${bx + barW / 2}" y="${by - 6}" text-anchor="middle" fill="${run.color}" font-size="10.5" font-weight="700">${v.toFixed(1)}</text>`;
+      }
+    });
+  });
+
+  svg += `</svg>`;
+  el.innerHTML = svg;
+}
+
+function renderPeakHorizontalBars() {
+  const el = document.getElementById("chartPeakBars");
+  const W = 560, rowH = 54, pad = { t: 10, r: 86, b: 14, l: 215 };
+  const H = Math.max(150, pad.t + pad.b + DATA.runs.length * rowH);
+  const plotW = W - pad.l - pad.r;
+  const maxVal = Math.max(...DATA.runs.map(r => Math.max(...r.points.map(p => p.tg_tps), 0)), 1) * 1.12;
+
+  let svg = `<svg class="chart-svg" viewBox="0 0 ${W} ${H}">`;
+  DATA.runs.forEach((run, i) => {
+    const val = Math.max(...run.points.map(p => p.tg_tps), 0);
+    const bestP = run.points.reduce((b, p) => p.tg_tps >= (b?.tg_tps || 0) ? p : b, null);
+    const hi = isHighlighted(run);
+    const fill = hi ? run.color : "#3b475e";
+    const opacity = hi ? 0.95 : 0.26;
+    const y = pad.t + i * rowH + 8;
+    const bw = (val / maxVal) * plotW;
+
+    svg += `<text x="${pad.l - 10}" y="${y + 18}" text-anchor="end" fill="${hi ? '#e6edf7' : '#66758f'}" font-size="11" font-weight="${hi ? '700' : '500'}">${run.name.slice(0, 34)}</text>`;
+    svg += `<rect x="${pad.l}" y="${y}" width="${plotW}" height="28" rx="6" fill="#171f2e" />`;
+    svg += `<rect x="${pad.l}" y="${y}" width="${bw}" height="28" rx="6" fill="${fill}" opacity="${opacity}" style="cursor:pointer" onclick='focusedId=${JSON.stringify(run.id)};renderAll()' />`;
+    svg += `<text x="${pad.l + bw + 8}" y="${y + 18}" fill="${hi ? run.color : '#66758f'}" font-size="12" font-weight="700">${val.toFixed(1)} tok/s${bestP ? ` (C${bestP.concurrency})` : ""}</text>`;
+  });
+  svg += `</svg>`;
+  el.innerHTML = svg;
+}
+
+function renderTable() {
+  const tbody = document.getElementById("tableBody");
+  tbody.innerHTML = "";
+  DATA.runs.forEach(run => {
+    const hi = isHighlighted(run);
+    run.points.forEach(p => {
+      const tr = document.createElement("tr");
+      tr.className = "data-row " + (run.id === focusedId ? "focused" : (hi ? "" : "dimmed"));
+      tr.onclick = () => { focusedId = run.id; renderAll(); };
+      tr.innerHTML = `
+        <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${run.color};margin-right:8px;"></span>${run.name}</td>
+        <td>C${p.concurrency}</td>
+        <td>${p.prompt_size}</td>
+        <td>${p.response_size}</td>
+        <td>${p.pp_tps.toFixed(1)}</td>
+        <td><b>${p.tg_tps.toFixed(2)}</b></td>
+        <td>${p.tg_req_tps.toFixed(2)}</td>
+        <td>${p.peak_tps.toFixed(2)}</td>
+      `;
+      tbody.appendChild(tr);
+    });
+  });
+}
+
+function renderAll() {
+  renderRecipeBar();
+  renderKPIs();
+  const concurrencies = [...new Set(DATA.runs.flatMap(r => r.points.filter(p => p.prompt_size === selectedPP).map(p => p.concurrency)))].sort((a,b) => a - b);
+  renderLineChart(
+    "chartAggDecode",
+    concurrencies,
+    c => `C${c}`,
+    (r, c) => r.points.find(p => p.concurrency === c && p.prompt_size === selectedPP)?.tg_tps ?? null,
+    "tok/s"
+  );
+  renderGroupedBarChart(
+    "chartReqDecode",
+    concurrencies,
+    c => `C${c}`,
+    (r, c) => r.points.find(p => p.concurrency === c && p.prompt_size === selectedPP)?.tg_req_tps ?? null,
+    "tok/s/req"
+  );
+  renderLineChart(
+    "chartPrefill",
+    allPPs,
+    pp => `${pp} tok`,
+    (r, pp) => r.points.find(p => p.concurrency === 1 && p.prompt_size === pp)?.pp_tps ?? null,
+    "tok/s"
+  );
+  renderPeakHorizontalBars();
+  renderTable();
+}
+
+renderAll();
+</script>
+</body>
+</html>

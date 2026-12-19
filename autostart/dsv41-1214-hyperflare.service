@@ -1,0 +1,24 @@
+[Unit]
+Description=DeepSeek-V4.1-Flash-1214 (SAVAGENIGHTS EXL3 3.0bpw + 4-bit MTP) on 2x DGX Spark (Hyperflare TP=2) — SAVAGENIGHTS LLABS
+# Never give up after power loss: both Sparks boot together and worker/RDMA may lag the head.
+StartLimitIntervalSec=0
+
+[Service]
+Type=simple
+WorkingDirectory=__REPO_DIR__
+Environment=FOREGROUND=1
+Environment=PATH=%h/.local/bin:/usr/local/bin:/usr/bin:/bin
+Environment=HF_HUB_DISABLE_TELEMETRY=1
+Environment=DO_NOT_TRACK=1
+Environment=VLLM_NO_USAGE_STATS=1
+ExecStart=__REPO_DIR__/start.sh
+ExecStop=__REPO_DIR__/stop.sh
+Restart=on-failure
+RestartSec=30
+TimeoutStartSec=infinity
+TimeoutStopSec=180
+KillMode=mixed
+SyslogIdentifier=dsv41-1214-hyperflare
+
+[Install]
+WantedBy=default.target

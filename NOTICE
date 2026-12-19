@@ -1,0 +1,49 @@
+SAVAGENIGHTS LLABS — DeepSeek-V4.1-Flash-1214 (EXL3 3.0bpw + 4-bit MTP · Hyperflare TP=2) on 2x DGX Spark (GB10)
+Copyright 2026 SAVAGENIGHTS LLABS
+
+This repository's deployment scripts, Ignition/Hyperflare GB10 patches, checkpoint stager, converter tooling,
+dashboard studio, agent runbook, and documentation are licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Summary of engineering additions in this stack:
+  - Combines 100% all-40-layer 3.0bpw EXL3 backbone routed experts (zero 2.5bpw / 2.0bpw middle-layer degradation)
+    and 4-bit EXL3 MTP draft blocks (mtp.{0,1,2}) with NVIDIA's native Hyperflare / Ignition TP=2 execution engine
+    on 2x NVIDIA DGX Spark GB10 (sm_121, 128 GB UMA each).
+  - Unlocks full per-request OpenAI sampling control in Hyperflare DeepSeek-V4.1 (temperature 0.01-2.0, top_p 0.05-1.0,
+    top_k -1..1000, min_p 0.0-1.0, repetition_penalty 1.0-1.1, presence_penalty 0.0-2.0, frequency_penalty 0.0-2.0).
+  - Adds GB10 121 GiB UMA preparation memory fixes (patches/hyperflare-recipes-36505f3-gb10-3bpw.patch and
+    tools/patch_ignition_gb10.py): EXL3 tight VRAM pool rotation, post-scratch tuning headroom floor, integrated-GPU
+    CompilePool in-process fallback, PR #478 packed-proposal Triton arg fixes, and PR #516 AOT plan-handle guards.
+  - Adds turnkey 2-Spark compilation & export orchestration (scripts/export-core.sh) with true-OOM MemAvailable +
+    SwapFree freeze protection, power-outage-resilient systemd supervision (autostart/dsv41-1214-hyperflare.service),
+    and an interactive offline 4-way sparkrun benchmark studio (tools/bench_dashboard.py).
+
+This project builds on third-party work that retains its own license:
+
+DeepSeek-V4.1-Flash-1214 (base model, BF16 vision weights, and FP8 Engram shards 47-48)
+  https://huggingface.co/deepseek-ai/DeepSeek-V4.1-Flash-1214
+  Copyright (c) DeepSeek-AI. MIT License. Weights are downloaded at deploy time, not distributed here.
+
+PixelML/DeepSeek-V4.1-Flash-1214-EXL3-3bpw
+  https://huggingface.co/PixelML/DeepSeek-V4.1-Flash-1214-EXL3-3bpw
+  By Pixel ML. MIT License. Weights are downloaded at deploy time, not distributed here.
+
+NVIDIA Hyperflare / Ignition & Local Inference Lab Recipes
+  https://github.com/local-inference-lab/hyperflare-recipes (pinned base commit 36505f3396fa1898644e474b87d46ec2a9f06086)
+  Upstream Hyperflare runtime (flare CLI) and Ignition preparation framework.
+
+Aliasocracy Hyperflare GB10 TP=2 Reference Core
+  https://huggingface.co/aliasocracy/DeepSeek-V4.1-Flash-1214-EXL3-v3-2.9bpw-Flare-GB10-TP2
+  MIT License. Referenced as optional --profile aliasocracy and apples-to-apples sparkrun benchmark baseline.
+
+ExLlamaV3 (EXL3 format and quantizer, commit 5be886578ec80324c2c715269387be2058724b6e)
+  https://github.com/turboderp-org/exllamav3
+  Copyright (c) 2025 Turboderp. MIT License.
+
+sfxnz/DeepSeek-V4.1-Flash-EXL3-vLLM-2x-DGX-Spark (aarch64 ExLlamaV3 build patch)
+  https://github.com/sfxnz/DeepSeek-V4.1-Flash-EXL3-vLLM-2x-DGX-Spark
+  MIT License. tools/patch_exllamav3_aarch64.py is adapted from docker/patch/patch_exllamav3_aarch64.py.
+
+MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks
+  https://github.com/MiaAI-Lab/DeepSeek-v4.1-Flash-1017-2x-DGX-Sparks
+  Copyright 2026 MiaAI-Lab and contributors. Apache License, Version 2.0.
+  scripts/nodes.sh and scripts/memguard.sh are derived from this work.

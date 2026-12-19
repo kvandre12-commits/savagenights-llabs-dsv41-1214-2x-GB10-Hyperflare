@@ -1,0 +1,36 @@
+# Copy to scripts/local.sh (gitignored) and set WORKER before running ./deploy.sh or ./start.sh.
+# Every setting can also be overridden from the environment (e.g. PORT=8889 ./start.sh).
+
+# Required: passwordless SSH target of the secondary DGX Spark over the 200G ConnectX-7 DAC link
+WORKER=user@10.100.32.2
+
+# Serving identity & ports
+SERVED_NAME=DeepSeek-V4.1-Flash-1214
+HOST=0.0.0.0
+PORT=8889
+FLARE_RENDEZVOUS_PORT=29600
+EXPORT_RENDEZVOUS_PORT=29630
+
+# Hyperflare profile & mode:
+#   FLARE_PROFILE=savage3bpw     (default: all-40-layer 3.0bpw EXL3 + 4-bit MTP + unlocked sampling 0.01-2.0)
+#   FLARE_PROFILE=aliasocracy    (optional upstream mixed 2.92bpw reference core, locked temp=1.0)
+#   FLARE_MODE=default           (-3.2G reserve -> 1,048,576 KV tokens, ~3.1 GiB MemAvailable, safe above 2.5G memguard)
+#   FLARE_MODE=resident-scales   (-1.6G reserve + 2.9 GiB RAM scales + 256M row cache -> ~246K KV tokens, lower MEMGUARD_GIB required)
+FLARE_PROFILE=savage3bpw
+FLARE_MODE=default
+FLARE_MEMORY_LIMIT=-3.2G
+FLARE_NO_MTP=0
+
+# Optional: reuse an existing converted 47-shard directory from savagenights-llabs-deepseek-v4.1-flash-1214-2x-gb10-tp2--4-bit-
+# CONVERTED_DIR=/home/user/dsv41-1214-dspark4/converted
+
+# Optional: set API_KEY=1 to require Authorization: Bearer <key> (auto-generated in state/api-key)
+API_KEY=0
+
+# Unified memory safety watchdog (kills native Flare rank before a 128 GB Spark can freeze)
+MEMGUARD_GIB=2.5
+MEMGUARD_HOLD_S=4
+MEMGUARD_HARD_GIB=1.0
+
+# Set CONVERT_PARALLEL=0 to run EXL3 conversion on primary Spark only (~75 min vs ~45 min 2-Spark)
+CONVERT_PARALLEL=1

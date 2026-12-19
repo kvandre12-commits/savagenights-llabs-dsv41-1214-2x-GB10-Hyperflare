@@ -27,27 +27,25 @@ Compile, export, and deploy **[DeepSeek-V4.1-Flash-1214](https://huggingface.co/
 
 ---
 
-## Measured Performance (4-Way Apples-to-Apples `sparkrun`)
+## Measured Performance (3-Way Apples-to-Apples `sparkrun`)
 
 Every figure below was captured on two NVIDIA DGX Spark GB10 nodes (`sm_121`, dual 200G CX7 RoCE) using identical **`sparkrun` (`llama-benchy 0.4.0`)** parameters (`pp=512,2048,8192`, `tg=128`, `concurrency=1,2,4,8,16`, `runs=2`, `prefix_caching=false`). Open [`benchmarks/dashboard.html`](benchmarks/dashboard.html) locally (100% offline SVG charts with Focus/Dim spotlighting) to explore every data point.
 
-| Metric (`pp=2048, tg=128` unless noted) | TensorFold 3.0bpw + 4-bit DSpark | Hyperflare 2.92bpw (Aliasocracy) | **SAVAGENIGHTS 3.0bpw (Hyperflare default)** | SAVAGENIGHTS 3.0bpw (`resident-scales`) |
-|---|---:|---:|---:|---:|
-| **MoE Precision** | All 40L `3.0bpw` | Mixed `2.92bpw` (`2.5bpw` middle) | **All 40L `3.0bpw`** | All 40L `3.0bpw` |
-| **Sampling Control** | Full | **Locked** (`temp=1.0` fixed) | **Unlocked** (`0.01–2.0`, `top_p`, `top_k`, `min_p`, penalties) | Unlocked (`0.01–2.0`) |
-| **Max Context / Concurrency** | `256K–512K` / C4 | `1M` / C16 | **`~903K–1M` / C16** | `246K` / C16 |
-| **BF16 Multimodal Vision** | No | Yes | **Yes (verified live)** | Yes |
-| **Warm Boot Time** | ~44s | ~17s | **`17.2s`** (`9.4s` weight load) | `17.4s` |
-| **Idle `MemAvailable` (Head / Worker)** | `5.17 / 5.87 GiB` | `~6.9 GiB` | **`3.13 / 3.11 GiB`** (`-3.2G`, safe above `2.5G` memguard) | `1.51 / 1.59 GiB` (`-1.6G`) |
-| **C1 Single-Stream Decode** | `50.08 tok/s` | `46.12 tok/s` | **`38.12 tok/s`** (`42.1 tok/s` prose) | `38.23 tok/s` |
-| **C2 Aggregate Decode** | `35.64 tok/s` | `68.19 tok/s` | **`53.37 tok/s`** (**+50% vs TensorFold**) | `49.65 tok/s` |
-| **C4 Aggregate Decode** | `33.92 tok/s` | `106.50 tok/s` | **`68.45 tok/s`** (**+102% vs TensorFold**) | `70.43 tok/s` |
-| **C8 Aggregate Decode** | *(max C4)* | `133.54 tok/s` | **`107.63 tok/s`** | `101.48 tok/s` |
-| **C16 Aggregate Decode (Peak)** | *(max C4)* | `197.63 tok/s` (`227.5`) | **`137.63 tok/s` (`156.0`)** (**4.1× TensorFold C4**) | `139.37 tok/s` (`159.5`) |
-| **Cold Prefill (`pp=2048`)** | `706 tok/s` (C2) | `2,291–2,412 tok/s` | **`2,243–2,365 tok/s`** (**98–99% of 2.92bpw · 3.3× TF**) | `2,246–2,352 tok/s` |
-| **Cold Prefill (`pp=8192`)** | `1,064–1,233 tok/s` | `3,103–3,286 tok/s` | **`2,636–2,852 tok/s`** (**2.3–2.7× TensorFold**) | `2,657–2,777 tok/s` |
-
-> **Why `FLARE_MODE=default` (`-3.2G`) beats `resident-scales` on 3.0bpw:** Lookahead prefetch plus Hyperflare's `1024 MiB` Engram row cache already hides **97.8%** of disk gather latency (`flare_replay_readiness_wait` was only `2.2%` of total GPU time). Locking `2.9 GiB/rank` of Engram scales into RAM forced shrinking the row cache to `256 MiB`, yielding zero net speedup while cutting KV capacity by **4×** (`246K` vs `1M`) and halving UMA safety margin (`1.5 GiB` vs `3.1 GiB`).
+| Metric (`pp=2048, tg=128` unless noted) | TensorFold 3.0bpw + 4-bit DSpark | Hyperflare 2.92bpw (Aliasocracy) | **SAVAGENIGHTS 3.0bpw (Hyperflare)** |
+|---|---:|---:|---:|
+| **MoE Precision** | All 40L `3.0bpw` | Mixed `2.92bpw` (`2.5bpw` middle) | **All 40L `3.0bpw`** |
+| **Sampling Control** | Full | **Locked** (`temp=1.0` fixed) | **Unlocked** (`0.01–2.0`, `top_p`, `top_k`, `min_p`, penalties) |
+| **Max Context / Concurrency** | `256K–512K` / C4 | `1M` / C16 | **`~903K–1M` / C16** |
+| **BF16 Multimodal Vision** | No | Yes | **Yes (verified live)** |
+| **Warm Boot Time** | ~44s | ~17s | **`17.2s`** (`9.4s` weight load) |
+| **Idle `MemAvailable` (Head / Worker)** | `5.17 / 5.87 GiB` | `~6.9 GiB` | **`3.13 / 3.11 GiB`** (`-3.2G`, safe above `2.5G` memguard) |
+| **C1 Single-Stream Decode** | `50.08 tok/s` | `46.12 tok/s` | **`38.12 tok/s`** (`42.1 tok/s` prose) |
+| **C2 Aggregate Decode** | `35.64 tok/s` | `68.19 tok/s` | **`53.37 tok/s`** (**+50% vs TensorFold**) |
+| **C4 Aggregate Decode** | `33.92 tok/s` | `106.50 tok/s` | **`68.45 tok/s`** (**+102% vs TensorFold**) |
+| **C8 Aggregate Decode** | *(max C4)* | `133.54 tok/s` | **`107.63 tok/s`** |
+| **C16 Aggregate Decode (Peak)** | *(max C4)* | `197.63 tok/s` (`227.5`) | **`137.63 tok/s` (`156.0`)** (**4.1× TensorFold C4**) |
+| **Cold Prefill (`pp=2048`)** | `706 tok/s` (C2) | `2,291–2,412 tok/s` | **`2,243–2,365 tok/s`** (**98–99% of 2.92bpw · 3.3× TF**) |
+| **Cold Prefill (`pp=8192`)** | `1,064–1,233 tok/s` | `3,103–3,286 tok/s` | **`2,636–2,852 tok/s`** (**2.3–2.7× TensorFold**) |
 
 > **Why decode differs from Aliasocracy 2.92bpw while `pp=2048` prefill is 98–99% identical:**
 > 1. **Unlocked `mode="general"` sampler:** Enabling per-request `temperature` (`0.01–2.0`), `top_p`, `top_k`, `min_p`, and penalties runs FlashInfer probability filtering across 129,280 vocab tokens per speculative verification slot, whereas Aliasocracy's fixed `temp=1.0` core compiles a zero-filtering fast-path.
@@ -84,7 +82,7 @@ Compiling a `106.89 GiB/rank` resident EXL3 checkpoint inside `121.6 GiB` unifie
 ```mermaid
 flowchart TB
     Client["OpenAI API Clients\nhttp://<head-ip>:8889/v1"] --> F0
-    Browser["Benchmark Studio\nhttp://<head-ip>:8890/"] --> Dash["bench_dashboard.py\n(4-way Focus/Dim SVG)"]
+    Browser["Benchmark Studio\nhttp://<head-ip>:8890/"] --> Dash["bench_dashboard.py\n(3-way Focus/Dim SVG)"]
 
     subgraph Cluster["2x NVIDIA DGX Spark GB10 (TP=2 · 256 GB Combined UMA)"]
         direction LR
@@ -202,12 +200,11 @@ MEMGUARD_GIB=1.2 ./start.sh --mode resident-scales restart  # Optional: 2.9 GiB 
 # Run full live verification (unlocked temp=0.01 arithmetic + BF16 vision + streaming tok/s)
 python3 tools/smoke_test.py --port 8889 --model DeepSeek-V4.1-Flash-1214
 
-# Launch the interactive 4-way benchmark comparison studio on :8890
+# Launch the interactive 3-way benchmark comparison studio on :8890
 python3 tools/bench_dashboard.py \
   --run "TensorFold 3bpw + 4-bit DSpark=benchmarks/tensorfold-3bpw-dspark4.json" \
   --run "Hyperflare 2.92bpw (Aliasocracy)=benchmarks/flare-2.9bpw-default.json" \
   --run "SAVAGENIGHTS 3.0bpw (Hyperflare)=benchmarks/savagenights-3bpw-flare-default.json" \
-  --run "SAVAGENIGHTS 3.0bpw (resident-scales)=benchmarks/savagenights-3bpw-flare-resident-scales.json" \
   --state-dir state --live-port 8889 --serve --host 0.0.0.0 --port 8890
 ```
 
@@ -243,7 +240,7 @@ python3 tools/bench_dashboard.py \
 | [`tools/verify_sha256.py`](tools/verify_sha256.py) | Multi-threaded SHA-256 verifier with auto-repair against [`manifests/`](manifests/) |
 | [`tools/smoke_test.py`](tools/smoke_test.py) | Live verifier: `/health`, `/v1/models`, `temperature=0.01` arithmetic, BF16 Vision PNG, streaming tok/s |
 | [`tools/bench_dashboard.py`](tools/bench_dashboard.py) | 100%-offline interactive SVG Focus/Dim `sparkrun` comparison studio |
-| [`benchmarks/`](benchmarks/) | Complete 4-way `sparkrun` JSON/YAML/CSV results + standalone [`dashboard.html`](benchmarks/dashboard.html) |
+| [`benchmarks/`](benchmarks/) | Apples-to-apples 3-way `sparkrun` JSON/YAML/CSV results + standalone [`dashboard.html`](benchmarks/dashboard.html) |
 | [`autostart/`](autostart/) | Power-outage-resilient systemd user unit and installer |
 
 ---
